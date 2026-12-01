@@ -61,7 +61,7 @@ impl SeedLocks<'_> {
 }
 
 /// The proxy's spend counters: Redis shared by every pod, and this pod's memory copy that answers
-/// only when Redis cannot. Like `spend_counter_cache`'s callers on `main`, most ops reach past
+/// only when Redis cannot. Like `spend_counter_cache`'s callers in Python, most ops reach past
 /// `DualCache` to its Redis and its memory.
 pub struct SpendCounters {
     cache: DualCache<Number>,
@@ -394,7 +394,7 @@ impl SpendCounters {
             match types::decode(client.send(commands::get::<Vec<u8>>(&key)).await?)? {
                 Some(winner) => Number::Float(winner.as_f64()),
                 None => match lost {
-                    LostSeed::Answer => spend,
+                    LostSeed::ReturnSeed => spend,
                     LostSeed::Increment => {
                         let increment = commands::incr_by_float(
                             &key,

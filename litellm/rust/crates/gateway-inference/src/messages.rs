@@ -54,6 +54,8 @@ const VERTEX_AI: &str = "vertex_ai";
 /// The keys a request sets its own messages settings by. Python reads them from the call's kwargs
 /// and never sends them on.
 pub const REQUEST_SETTINGS: [&str; 2] = ["drop_params", "additional_drop_params"];
+/// Python's `INCLUDE_COST_IN_STREAMING_USAGE_HEADER`, which asks for `usage.cost` on the call's stream.
+pub const INCLUDE_COST_HEADER: &str = "x-litellm-include-cost-in-streaming-usage";
 
 pub async fn create<H: Host>(Checked { call, body }: Checked<H, JsonObject>) -> Response {
     if let Ok(JsonObject(body)) = &body {
@@ -159,7 +161,7 @@ impl<H: Host> Endpoint for MessagesAttempt<'_, H> {
     fn render(ran: Self::Output, reported: ReportedModel<'_>) -> Result<Response, Error> {
         let stream =
             Sse::<Messages, _, _>::new(Json, |error| Bytes::from(Error::from(error).sse_frame()));
-        let ran = reported.answer(ran, message_start);
+        let ran = reported.restamp(ran, message_start);
         Ok(litellm_host_http::render(
             stream,
             stream_outcome::bytes(ran),
@@ -301,7 +303,7 @@ fn project(
     headers: &HeaderMap,
     max_base64_length: usize,
 ) -> Result<MessagesCall, Error> {
-    let shaping = requested(deployment_shaping, &body);
+    let shaping = with_header_stream_cost(requested(deployment_shaping, &body), headers);
     let tools = merged_tools(deployment, body.get(TOOLS)).map(|tools| (TOOLS.to_owned(), tools));
     let params = &deployment.params;
     let client_params = body
@@ -352,6 +354,26 @@ fn requested(shaping: MessagesShaping, body: &Map<String, Value>) -> MessagesSha
             drops_unsupported_params: drops.unwrap_or(settings.drops_unsupported_params),
             additional_drop_params: additional_drop_params
                 .unwrap_or(settings.additional_drop_params),
+            ..settings
+        },
+        ..shaping
+    }
+}
+
+/// `include_cost_in_streaming_usage` turned on for the call by its own header, as Python's
+/// `stream_cost_injection_requested` reads it, except that the header is read by the one flag rule
+/// where Python takes only `true`.
+fn with_header_stream_cost(shaping: MessagesShaping, headers: &HeaderMap) -> MessagesShaping {
+    let requested = headers
+        .get(INCLUDE_COST_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|text| lax_bool(&text.into()))
+        == Some(true);
+    let settings = shaping.settings;
+    MessagesShaping {
+        settings: MessagesSettings {
+            whole_sse_frames: settings.whole_sse_frames || requested,
+            inject_stream_cost: settings.inject_stream_cost || requested,
             ..settings
         },
         ..shaping
@@ -460,7 +482,7 @@ pub(crate) fn read_event(data: &str) -> Reading {
         Ok(MessagesStreamEvent::ContentBlockDelta { .. }) => Reading::of(Kind::Content),
         Ok(MessagesStreamEvent::Error { error }) => Reading::of(Kind::Failed {
             status: error.error_type.status(),
-            answer: data.to_owned(),
+            data: data.to_owned(),
         }),
         Ok(
             MessagesStreamEvent::ContentBlockStart { .. }
@@ -804,7 +826,7 @@ mod tests {
             read_event(data),
             Reading::of(Kind::Failed {
                 status,
-                answer: data.to_owned()
+                data: data.to_owned()
             })
         );
     }

@@ -4,7 +4,6 @@
 //! `litellm-router-core` (pick, retries, fallbacks, cooldowns), runs the core route on each
 //! attempt, and tells the host's callback hooks what happened to the call (`hooks.rs`).
 
-mod asked;
 mod caching;
 mod checked;
 mod error;
@@ -19,6 +18,7 @@ mod pricing;
 mod rate_limited;
 pub mod record;
 mod request;
+mod route_call_type;
 pub mod routing;
 mod routing_cache;
 mod serve;
@@ -33,6 +33,7 @@ use std::sync::Arc;
 
 use arc_swap::ArcSwap;
 use axum::{Router, routing::post};
+use litellm_cost::adjust::CostConfig;
 use litellm_http::{ClientVariant, HttpClientConfig, media::UrlPolicy};
 use litellm_inference::resources::CoreResources;
 use litellm_inference_messages::{MessagesRoute, MessagesSettings};
@@ -41,7 +42,6 @@ use litellm_llms::base_llm::ocr::{handler::OcrClient, settings::OcrSettings};
 use litellm_model_catalog::CostMap;
 use litellm_secrets::source::SecretSource;
 
-pub use asked::call_type;
 pub use checked::{BodyCheck, Checked};
 pub use error::{BodyError, Ended, Error};
 pub use group_usage::{GroupLimits, group_limits};
@@ -50,6 +50,7 @@ pub use hooks::{CallHooks, CallType, Charge, Ending, HookError, Refusal, ServedC
 pub use litellm_redis_store::RouterTiers;
 pub use rate_limited::{RateLimited, refused_before_body};
 pub use request::{JsonObject, MAX_BODY_BYTES, RequestId};
+pub use route_call_type::call_type;
 pub use routing::Host;
 pub use routing_cache::RoutingCache;
 
@@ -98,6 +99,16 @@ impl<H: Host> Gateway<H> {
                 litellm_standard_logging::MAX_BASE64_LENGTH_FOR_LOGGING,
                 |limit| usize::try_from(limit).unwrap_or(usize::MAX),
             ),
+            ..self
+        }
+    }
+
+    /// The config's discounts and margins, which adjust every call priced from now on.
+    pub fn with_cost_config(self, config: CostConfig) -> Self {
+        let pricing = Arc::new(pricing::CostMapPricing::new(self.cost_map.clone(), config));
+        Self {
+            messages: self.messages.with_pricing(pricing.clone()),
+            pricing,
             ..self
         }
     }
@@ -162,7 +173,10 @@ impl<H: Host> Gateway<H> {
         let provider = resources.pool.client(&http, ClientVariant::Provider)?;
         let auth = resources.auth.clone();
         let cost_map = Arc::new(ArcSwap::from_pointee(CostMap::bundled()));
-        let pricing = Arc::new(pricing::CostMapPricing::new(cost_map.clone()));
+        let pricing = Arc::new(pricing::CostMapPricing::new(
+            cost_map.clone(),
+            CostConfig::default(),
+        ));
         Ok(Self {
             host,
             cache: None,

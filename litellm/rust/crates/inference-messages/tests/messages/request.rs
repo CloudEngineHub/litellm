@@ -296,7 +296,7 @@ async fn azure_credentials_resolve_in_pythons_order(
 }
 
 /// Without a Python host, as in the Rust gateway, a deployment without a key fails before sending
-/// as on main, whatever Entra ID settings it holds.
+/// as in Python, whatever Entra ID settings it holds.
 #[rstest]
 #[case::nothing(json!({}), &[])]
 #[case::a_static_token(json!({"azure_ad_token": "entra-token"}), &[])]
@@ -360,7 +360,7 @@ static PROCESS_ENVIRONMENT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_n
 async fn azure_username_and_password_come_from_the_process_environment(
     call: MessagesCall,
     #[case] process_env: &[(&'static str, &'static str)],
-    #[case] asks_the_host: bool,
+    #[case] calls_the_host: bool,
 ) {
     let _serialized = PROCESS_ENVIRONMENT.lock().await;
     for (name, value) in process_env {
@@ -390,8 +390,8 @@ async fn azure_username_and_password_come_from_the_process_environment(
         unsafe { std::env::remove_var(name) };
     }
 
-    assert_eq!(outcome.is_err(), asks_the_host, "{outcome:?}");
-    assert_eq!(received(&upstream).await.is_empty(), asks_the_host);
+    assert_eq!(outcome.is_err(), calls_the_host, "{outcome:?}");
+    assert_eq!(received(&upstream).await.is_empty(), calls_the_host);
 }
 
 #[rstest]
