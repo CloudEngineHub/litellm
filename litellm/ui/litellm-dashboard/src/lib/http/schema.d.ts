@@ -23206,30 +23206,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/mcp/connectors": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Hosted Connector Catalog
-         * @description List the connectors, pending submissions and setup permissions for the signed-in hosted app user.
-         */
-        get: operations["hosted_connector_catalog_v1_mcp_connectors_get"];
-        put?: never;
-        /**
-         * Setup Hosted Connector
-         * @description Submit a new connector for approval or configure a personal or shared connector as an administrator.
-         */
-        post: operations["setup_hosted_connector_v1_mcp_connectors_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/mcp/discover": {
         parameters: {
             query?: never;
@@ -30697,6 +30673,11 @@ export interface components {
              */
             forward_messages_as_sent: boolean | null;
             /**
+             * Full Request Metadata
+             * @description Custom code guardrail: when true, apply_guardrail receives the request metadata as the proxy merged it, rather than a plain-data copy. Off by default
+             */
+            full_request_metadata?: boolean | null;
+            /**
              * Guard Name
              * @description Name of the guardrail in guardrails.ai
              */
@@ -33955,6 +33936,12 @@ export interface components {
              */
             background_health_checks?: boolean | null;
             /**
+             * Bill All Guardrail Entries On Failure
+             * @description Include custom guardrail charges added after the proxy cleans request metadata on failed calls
+             * @default false
+             */
+            bill_all_guardrail_entries_on_failure: boolean;
+            /**
              * Blocked File Extensions
              * @description file extensions (e.g. ['.exe', '.sh']) rejected on /v1/files uploads, for any purpose, matched case-insensitively against the uploaded filename. Deprecated in favour of allowed_file_extensions; still enforced, after the allowlist, when set
              */
@@ -34139,6 +34126,12 @@ export interface components {
              * @description reject requests with a 503 while the rate limit counters in Redis are unreachable, instead of enforcing tpm/rpm/max_parallel_requests limits per pod from memory (which admits up to N times the limit across N pods)
              */
             fail_closed_rate_limit_enforcement?: boolean | null;
+            /**
+             * Fail Startup On Invalid Guardrail
+             * @description Refuse to start the proxy when a guardrail in the config file fails to initialize, for example because its mode or `stream_scope` is not supported or, for a guardrail that checks its API key at startup, the key is missing, instead of logging the error and serving traffic without that guardrail. A guardrail still loads when it reads its API key only on the first request, ignores an unknown setting, or replaces an invalid value of one of its own settings with the default. Guardrails stored in the database are not checked, so a guardrail saved from the Admin UI never stops a restart or a rollback.
+             * @default false
+             */
+            fail_startup_on_invalid_guardrail: boolean;
             /**
              * Failed Login Block Seconds
              * @description How long a blocked source address, or source address and username, stays blocked. Every attempt from a blocked key, right or wrong, is refused with 429 before the password is checked; the block is not extended by refused attempts. Set under `general_settings` in config.yaml. Defaults to 300
@@ -34426,6 +34419,12 @@ export interface components {
              * @description [BETA] OpenTelemetry support - this might change, use with caution.
              */
             otel?: boolean | null;
+            /**
+             * Parse Request Body Like Route
+             * @description Parse request bodies consistently during authorization and routing.
+             * @default true
+             */
+            parse_request_body_like_route: boolean;
             /**
              * Pass Through Endpoints
              * @description Set-up pass-through endpoints for provider-specific endpoints. Docs - https://docs.litellm.ai/docs/proxy/pass_through
@@ -38124,97 +38123,6 @@ export interface components {
              * @description Token for Vault token-based authentication
              */
             vault_token?: string | null;
-        };
-        /** HostedConnector */
-        HostedConnector: {
-            /** Description */
-            description: string | null;
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "connected" | "connect" | "external" | "unavailable";
-            /** Transport */
-            transport: string;
-        };
-        /** HostedConnectorCatalog */
-        HostedConnectorCatalog: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "configure" | "request" | "none";
-            /** Mcps */
-            mcps: components["schemas"]["HostedConnector"][];
-            /** Pending */
-            pending: string[];
-            /** Teams */
-            teams: components["schemas"]["HostedConnectorTeam"][];
-        };
-        /** HostedConnectorReceipt */
-        HostedConnectorReceipt: {
-            /** Id */
-            id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "created" | "pending" | "sharing_failed";
-        };
-        /** HostedConnectorSetup */
-        HostedConnectorSetup: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "configure" | "request";
-            /**
-             * Audience
-             * @default personal
-             * @enum {string}
-             */
-            audience: "personal" | "teams" | "organization";
-            /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "pylon" | "linear";
-            /**
-             * Read Only
-             * @default true
-             */
-            read_only: boolean;
-            /**
-             * Region
-             * @default us
-             * @enum {string}
-             */
-            region: "us" | "eu";
-            /**
-             * Request Id
-             * @description Use a fresh UUID for each shared account and reuse it for retries.
-             */
-            request_id?: string;
-            /**
-             * Teams
-             * @default []
-             */
-            teams: string[];
-            /** Token */
-            token?: string | null;
-        };
-        /** HostedConnectorTeam */
-        HostedConnectorTeam: {
-            /** Id */
-            id: string;
-            /** In Organization */
-            in_organization: boolean;
-            /** Name */
-            name: string;
         };
         /** Hyperparameters */
         Hyperparameters: {
@@ -41970,6 +41878,11 @@ export interface components {
              * @default false
              */
             forward_messages_as_sent: boolean | null;
+            /**
+             * Full Request Metadata
+             * @description Custom code guardrail: when true, apply_guardrail receives the request metadata as the proxy merged it, rather than a plain-data copy. Off by default
+             */
+            full_request_metadata?: boolean | null;
             /**
              * Gateway Name
              * @description noma_v2 only: name of this gateway, used as the gateway_host label on Noma scans
@@ -93235,59 +93148,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-        };
-    };
-    hosted_connector_catalog_v1_mcp_connectors_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HostedConnectorCatalog"];
-                };
-            };
-        };
-    };
-    setup_hosted_connector_v1_mcp_connectors_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HostedConnectorSetup"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HostedConnectorReceipt"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
